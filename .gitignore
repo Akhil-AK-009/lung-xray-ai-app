@@ -3,3 +3,8 @@ __pycache__/
 *.pyc
 .env
 .DS_Store
+# Grad-CAM generated outputs
+backend/gradcam_outputs/*.jpg
+
+# Temporary testing image
+test_chest_xray.png

@@ -1,18 +1,22 @@
+
 import { useState } from "react"
 import axios from "axios"
 
-function App() {
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
+).replace(/\/$/, "")
 
+function App() {
   const [step, setStep] = useState(1)
 
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
 
   const [predictions, setPredictions] = useState(null)
-
   const [gradcam, setGradcam] = useState(null)
 
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState("")
 
   const diseases = [
     {
@@ -38,68 +42,106 @@ function App() {
   ]
 
   const getRisk = (score) => {
-
     if (score >= 70) return "High Risk"
-
     if (score >= 30) return "Moderate Risk"
-
     return "Low Risk"
   }
 
   const getTopPrediction = () => {
+    if (!predictions) return null
 
-    return Object.entries(predictions)
-      .sort((a, b) => b[1] - a[1])[0]
+    return Object.entries(predictions).sort(
+      (a, b) => b[1] - a[1]
+    )[0]
+  }
+
+  const handleFileChange = (e) => {
+    const selectedFile = e.target.files?.[0]
+
+    if (!selectedFile) return
+
+    if (!selectedFile.type.startsWith("image/")) {
+      setError("Please select a valid image file.")
+      return
+    }
+
+    setFile(selectedFile)
+    setPreview(URL.createObjectURL(selectedFile))
+
+    setPredictions(null)
+    setGradcam(null)
+    setError("")
   }
 
   const handleUpload = async () => {
-
-    if (!file) return
+    if (!file || loading) return
 
     const formData = new FormData()
-
     formData.append("file", file)
 
     try {
-
       setLoading(true)
+      setError("")
 
       const response = await axios.post(
-        "https://lung-xray-ai-app.onrender.com/predict",
-        formData
+        `${API_BASE_URL}/predict`,
+        formData,
+        {
+          timeout: 120000
+        }
       )
 
       setPredictions(response.data.predictions)
 
-      setGradcam(response.data.gradcam)
+      const gradcamPath = response.data.gradcam
+
+      const gradcamUrl = gradcamPath.startsWith("http")
+        ? gradcamPath
+        : `${API_BASE_URL}${gradcamPath}`
+
+      setGradcam(gradcamUrl)
 
       setStep(3)
 
-    } catch (error) {
+    } catch (err) {
+      console.error("Prediction error:", err)
 
-      console.error(error)
+      const message = err.response?.data?.detail
 
-      alert("Prediction failed")
+      setError(
+        typeof message === "string"
+          ? message
+          : "Prediction failed. Please check the backend connection and try again."
+      )
 
     } finally {
-
       setLoading(false)
-
     }
   }
 
-  return (
+  const handleNewAnalysis = () => {
+    setFile(null)
+    setPredictions(null)
+    setGradcam(null)
+    setError("")
 
+    if (preview) {
+      URL.revokeObjectURL(preview)
+    }
+
+    setPreview(null)
+    setStep(2)
+  }
+
+  return (
     <div className="min-h-screen bg-gray-100">
 
-      {/* STEP 1 */}
+      {/* STEP 1: LANDING PAGE */}
 
       {step === 1 && (
-
         <div>
 
           <div className="bg-black text-white py-20 px-6">
-
             <div className="max-w-5xl mx-auto text-center">
 
               <h1 className="text-5xl font-bold mb-6">
@@ -113,7 +155,6 @@ function App() {
               </p>
 
             </div>
-
           </div>
 
           <div className="max-w-6xl mx-auto py-14 px-6">
@@ -145,7 +186,6 @@ function App() {
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mb-16">
 
               {diseases.map((disease) => (
-
                 <div
                   key={disease.name}
                   className="bg-white p-6 rounded-2xl shadow"
@@ -160,7 +200,6 @@ function App() {
                   </p>
 
                 </div>
-
               ))}
 
             </div>
@@ -179,14 +218,11 @@ function App() {
           </div>
 
         </div>
-
       )}
 
-
-      {/* STEP 2 */}
+      {/* STEP 2: IMAGE UPLOAD */}
 
       {step === 2 && (
-
         <div className="max-w-3xl mx-auto py-20 px-6">
 
           <div className="bg-white rounded-2xl shadow p-10">
@@ -202,40 +238,36 @@ function App() {
             <input
               type="file"
               accept="image/*"
-              onChange={(e) => {
-
-                setFile(e.target.files[0])
-
-                setPreview(
-                  URL.createObjectURL(e.target.files[0])
-                )
-
-              }}
+              onChange={handleFileChange}
               className="mb-6 block w-full border border-gray-300 rounded-lg p-3"
             />
 
             {preview && (
-
               <img
                 src={preview}
-                alt="Preview"
-                className="w-full h-80 object-cover rounded-xl mb-6 border"
+                alt="Chest X-ray preview"
+                className="w-full h-80 object-contain rounded-xl mb-6 border bg-gray-50"
               />
+            )}
 
+            {error && (
+              <div className="mb-5 p-4 bg-red-100 border border-red-300 text-red-800 rounded-xl">
+                {error}
+              </div>
             )}
 
             <button
               onClick={handleUpload}
-              className="w-full bg-black text-white px-6 py-4 rounded-xl hover:opacity-90 transition text-lg"
+              disabled={!file || loading}
+              className="w-full bg-black text-white px-6 py-4 rounded-xl hover:opacity-90 transition text-lg disabled:opacity-50 disabled:cursor-not-allowed"
             >
-
               {loading ? "Analyzing..." : "Analyze X-ray"}
-
             </button>
 
             <button
               onClick={() => setStep(1)}
-              className="w-full mt-4 border border-black px-6 py-4 rounded-xl hover:bg-gray-100"
+              disabled={loading}
+              className="w-full mt-4 border border-black px-6 py-4 rounded-xl hover:bg-gray-100 disabled:opacity-50"
             >
               Back
             </button>
@@ -243,14 +275,11 @@ function App() {
           </div>
 
         </div>
-
       )}
 
+      {/* STEP 3: ANALYSIS RESULTS */}
 
-      {/* STEP 3 */}
-
-      {step === 3 && (
-
+      {step === 3 && predictions && (
         <div className="max-w-6xl mx-auto py-14 px-6">
 
           <div className="bg-white rounded-2xl shadow p-10">
@@ -258,7 +287,6 @@ function App() {
             <h2 className="text-4xl font-bold mb-10">
               AI Analysis Results
             </h2>
-
 
             {/* PRIMARY FINDING */}
 
@@ -269,26 +297,24 @@ function App() {
               </p>
 
               <h2 className="text-4xl font-bold mb-3">
-
-                {getTopPrediction()[0]}
-
+                {getTopPrediction()?.[0]}
               </h2>
 
               <p className="text-lg">
+                {getRisk(getTopPrediction()?.[1] ?? 0)}
+              </p>
 
-                {getRisk(getTopPrediction()[1])}
-
+              <p className="text-sm text-gray-400 mt-3">
+                Highest model score, not a clinical risk assessment.
               </p>
 
             </div>
-
 
             {/* PREDICTIONS */}
 
             <div className="space-y-5 mb-14">
 
               {Object.entries(predictions).map(([label, score]) => (
-
                 <div
                   key={label}
                   className="bg-gray-100 p-5 rounded-2xl"
@@ -318,19 +344,17 @@ function App() {
 
                     <div
                       className="bg-black h-4 rounded-full"
-                      style={{ width: `${score}%` }}
+                      style={{ width: `${Math.min(100, Math.max(0, score))}%` }}
                     ></div>
 
                   </div>
 
                 </div>
-
               ))}
 
             </div>
 
-
-            {/* GRADCAM */}
+            {/* GRAD-CAM */}
 
             <h2 className="text-3xl font-bold mb-8">
               Explainable AI (Grad-CAM)
@@ -346,8 +370,8 @@ function App() {
 
                 <img
                   src={preview}
-                  alt="Original"
-                  className="rounded-2xl border shadow"
+                  alt="Original chest X-ray"
+                  className="w-full rounded-2xl border shadow object-contain"
                 />
 
               </div>
@@ -360,8 +384,8 @@ function App() {
 
                 <img
                   src={gradcam}
-                  alt="GradCAM"
-                  className="rounded-2xl border shadow"
+                  alt="Grad-CAM visualization"
+                  className="w-full rounded-2xl border shadow object-contain"
                 />
 
               </div>
@@ -398,7 +422,7 @@ function App() {
             </div>
 
             <button
-              onClick={() => setStep(2)}
+              onClick={handleNewAnalysis}
               className="mt-10 w-full bg-black text-white px-6 py-4 rounded-xl hover:opacity-90"
             >
               Analyze Another X-ray
@@ -415,11 +439,9 @@ function App() {
           </div>
 
         </div>
-
       )}
 
     </div>
-
   )
 }
 

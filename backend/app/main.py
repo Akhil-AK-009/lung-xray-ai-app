@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from PIL import Image
+from pathlib import Path
 
 from app.inference import predict_image
 from app.gradcam import generate_gradcam
@@ -72,6 +73,6 @@ async def predict(file: UploadFile = File(...)):
 
         "predictions": results,
 
-        "gradcam": f"http://127.0.0.1:8000/gradcam/{gradcam_path.split('/')[-1]}"
+        "gradcam": f"/gradcam/{Path(gradcam_path).name}"
 
     }

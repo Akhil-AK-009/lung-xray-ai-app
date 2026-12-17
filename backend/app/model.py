@@ -75,7 +75,7 @@ class EfficientNetCBAM(nn.Module):
         super().__init__()
 
         self.backbone = models.efficientnet_b0(
-            weights="IMAGENET1K_V1"
+            weights=None
         )
 
         self.cbam = CBAM(1280)
